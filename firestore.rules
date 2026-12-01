@@ -1,0 +1,473 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256Id(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidOrderNo(orderNo) {
+      return orderNo is string && orderNo.size() >= 10 && orderNo.size() <= 32 && orderNo.matches('^HT-[0-9]{6}-[A-Z0-9]{4}$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'hashimartxoutlet@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidAdmin(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'role', 'createdAt']) &&
+        data.uid is string && data.uid == uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role == 'admin' &&
+        data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'store', 'product', 'economics', 'fulfillment', 'payments', 'policies',
+          'seedBannerDismissed', 'taxRates', 'gallerySlots', 'adSlotEnabled',
+          'adsTxtContent', 'governingLawState', 'serverUpdatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'store', 'product', 'economics', 'fulfillment', 'payments', 'policies',
+          'seedBannerDismissed', 'taxRates', 'gallerySlots', 'adSlotEnabled',
+          'adsTxtContent', 'governingLawState', 'updatedAt', 'serverUpdatedAt'
+        ]) &&
+        data.store is map &&
+        data.store.name is string && data.store.name.size() >= 1 && data.store.name.size() <= 120 &&
+        data.store.currency == 'USD' &&
+        data.product is map &&
+        data.product.price is number && data.product.price > 0 && data.product.price <= 10000 &&
+        data.economics is map &&
+        data.fulfillment is map &&
+        data.payments is map &&
+        data.policies is map &&
+        data.seedBannerDismissed is bool &&
+        data.taxRates is list && data.taxRates.size() <= 60 &&
+        data.gallerySlots is list && data.gallerySlots.size() <= 12 &&
+        data.adSlotEnabled is bool &&
+        data.adsTxtContent is string && data.adsTxtContent.size() <= 8000 &&
+        data.governingLawState is string && data.governingLawState.size() <= 120 &&
+        data.serverUpdatedAt == request.time;
+    }
+
+    function isValidVariant(data, variantId) {
+      return data.keys().hasAll(['id', 'label', 'hex', 'variantSku', 'cjVid', 'stock', 'priceOverride', 'costOverride', 'shippingOverride', 'note', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'label', 'hex', 'variantSku', 'cjVid', 'stock', 'priceOverride', 'costOverride', 'shippingOverride', 'note', 'updatedAt', 'serverUpdatedAt']) &&
+        data.id is string && data.id == variantId &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+        data.hex is string && data.hex.size() >= 4 && data.hex.size() <= 16 &&
+        data.variantSku is string && data.variantSku.size() >= 1 && data.variantSku.size() <= 64 &&
+        (data.cjVid == null || (data.cjVid is string && data.cjVid.size() <= 128)) &&
+        data.stock is map &&
+        data.stock.keys().hasAll(['US', 'CN']) &&
+        data.stock.US in ['in_stock', 'low', 'out_of_stock', 'not_stocked'] &&
+        data.stock.CN in ['in_stock', 'low', 'out_of_stock', 'not_stocked'] &&
+        (data.priceOverride == null || (data.priceOverride is number && data.priceOverride > 0 && data.priceOverride <= 10000)) &&
+        (data.costOverride == null || (data.costOverride is number && data.costOverride >= 0 && data.costOverride <= 10000)) &&
+        (data.shippingOverride == null || (data.shippingOverride is number && data.shippingOverride >= 0 && data.shippingOverride <= 10000)) &&
+        data.note is string && data.note.size() <= 500 &&
+        data.serverUpdatedAt == request.time;
+    }
+
+    function isValidProof(proof) {
+      return proof is map &&
+        proof.keys().hasAll(['txidOrRef', 'networkOrBank', 'senderNameOrLast4', 'fileId', 'fileName', 'submittedAt']) &&
+        proof.keys().hasOnly(['txidOrRef', 'networkOrBank', 'senderNameOrLast4', 'fileId', 'fileName', 'submittedAt']) &&
+        proof.txidOrRef is string && proof.txidOrRef.size() >= 1 && proof.txidOrRef.size() <= 200 &&
+        proof.networkOrBank is string && proof.networkOrBank.size() >= 1 && proof.networkOrBank.size() <= 80 &&
+        proof.senderNameOrLast4 is string && proof.senderNameOrLast4.size() >= 1 && proof.senderNameOrLast4.size() <= 120 &&
+        (proof.fileId == null || isValidId(proof.fileId)) &&
+        (proof.fileName == null || (proof.fileName is string && proof.fileName.size() <= 200)) &&
+        proof.submittedAt is string && proof.submittedAt.size() <= 40;
+    }
+
+    function isValidShippingAddress(addr) {
+      return addr is map &&
+        addr.keys().hasAll(['fullName', 'address1', 'address2', 'city', 'state', 'zip', 'countryCode']) &&
+        addr.keys().hasOnly(['fullName', 'address1', 'address2', 'city', 'state', 'zip', 'countryCode']) &&
+        addr.fullName is string && addr.fullName.size() >= 1 && addr.fullName.size() <= 120 &&
+        addr.address1 is string && addr.address1.size() >= 1 && addr.address1.size() <= 200 &&
+        addr.address2 is string && addr.address2.size() <= 200 &&
+        addr.city is string && addr.city.size() >= 1 && addr.city.size() <= 120 &&
+        addr.state is string && addr.state.size() == 2 &&
+        addr.zip is string && addr.zip.size() >= 5 && addr.zip.size() <= 12 &&
+        addr.countryCode == 'US';
+    }
+
+    function isValidOrderStatus(st) {
+      return st in [
+        'CREATED', 'PENDING_PAYMENT_VERIFICATION', 'PAYMENT_NEEDS_INFO',
+        'VERIFIED_READY_FOR_FULFILLMENT', 'PAYMENT_REJECTED', 'EXPIRED_CANCELLED',
+        'SUBMITTED_TO_CJ', 'SHIPPED', 'DELIVERED', 'ON_HOLD_STOCK',
+        'REFUND_REQUESTED', 'REFUNDED', 'CANCELLED'
+      ];
+    }
+
+    function isTerminalOrderStatus(st) {
+      return st in ['PAYMENT_REJECTED', 'EXPIRED_CANCELLED', 'REFUNDED', 'CANCELLED'];
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'orderNo', 'paymentReferenceCode', 'lookupHash', 'status',
+          'createdAt', 'updatedAt', 'holdExpiresAt', 'verifiedAt',
+          'email', 'phone', 'shippingAddress', 'items',
+          'subtotalUsd', 'shippingUsd', 'taxUsd', 'totalUsd',
+          'paymentMethod', 'proof', 'verification',
+          'trackingNumber', 'cjOrderId', 'internalNotes', 'statusReason',
+          'serverUpdatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderNo', 'paymentReferenceCode', 'lookupHash', 'status',
+          'createdAt', 'updatedAt', 'holdExpiresAt', 'verifiedAt',
+          'email', 'phone', 'shippingAddress', 'items',
+          'subtotalUsd', 'shippingUsd', 'taxUsd', 'totalUsd',
+          'paymentMethod', 'usdtNetwork', 'proof', 'verification',
+          'trackingNumber', 'cjOrderId', 'internalNotes', 'statusReason',
+          'serverUpdatedAt'
+        ]) &&
+        data.id is string && data.id == orderId &&
+        isValidOrderNo(data.orderNo) &&
+        data.paymentReferenceCode is string && data.paymentReferenceCode.size() >= 5 && data.paymentReferenceCode.size() <= 32 &&
+        isValidSha256Id(data.lookupHash) &&
+        isValidOrderStatus(data.status) &&
+        data.createdAt is string && data.createdAt.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40 &&
+        data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40 &&
+        (data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 40)) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 40 &&
+        isValidShippingAddress(data.shippingAddress) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+        data.subtotalUsd is number && data.subtotalUsd > 0 && data.subtotalUsd <= 50000 &&
+        data.shippingUsd is number && data.shippingUsd >= 0 && data.shippingUsd <= 1000 &&
+        data.taxUsd is number && data.taxUsd >= 0 && data.taxUsd <= 10000 &&
+        data.totalUsd is number && data.totalUsd > 0 && data.totalUsd <= 60000 &&
+        data.paymentMethod in ['usdt', 'bank'] &&
+        (!('usdtNetwork' in data) || data.usdtNetwork == null || data.usdtNetwork in ['TRC20', 'ERC20', 'BEP20']) &&
+        (data.proof == null || isValidProof(data.proof)) &&
+        (data.verification == null || data.verification is map) &&
+        (data.trackingNumber == null || (data.trackingNumber is string && data.trackingNumber.size() <= 128)) &&
+        (data.cjOrderId == null || (data.cjOrderId is string && data.cjOrderId.size() <= 128)) &&
+        data.internalNotes is string && data.internalNotes.size() <= 2000 &&
+        (data.statusReason == null || (data.statusReason is string && data.statusReason.size() <= 500)) &&
+        data.serverUpdatedAt == request.time;
+    }
+
+    function isValidOrderCreate(data, orderId) {
+      return isValidOrder(data, orderId) &&
+        data.status == 'PENDING_PAYMENT_VERIFICATION' &&
+        data.verifiedAt == null &&
+        data.proof == null &&
+        data.verification == null &&
+        data.trackingNumber == null &&
+        data.cjOrderId == null &&
+        data.internalNotes == '' &&
+        data.statusReason == null;
+    }
+
+    function isValidPaymentSession(data, orderNo) {
+      return data.keys().hasAll([
+          'orderId', 'orderNo', 'lookupHash', 'paymentReferenceCode', 'status',
+          'createdAt', 'updatedAt', 'holdExpiresAt', 'totalUsd', 'paymentMethod',
+          'proof', 'statusReason', 'serverUpdatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'orderNo', 'lookupHash', 'paymentReferenceCode', 'status',
+          'createdAt', 'updatedAt', 'holdExpiresAt', 'totalUsd', 'paymentMethod',
+          'usdtNetwork', 'proof', 'statusReason', 'serverUpdatedAt'
+        ]) &&
+        isValidId(data.orderId) &&
+        data.orderNo == orderNo && isValidOrderNo(data.orderNo) &&
+        isValidSha256Id(data.lookupHash) &&
+        data.paymentReferenceCode is string && data.paymentReferenceCode.size() >= 5 && data.paymentReferenceCode.size() <= 32 &&
+        isValidOrderStatus(data.status) &&
+        data.createdAt is string && data.createdAt.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40 &&
+        data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40 &&
+        data.totalUsd is number && data.totalUsd > 0 && data.totalUsd <= 60000 &&
+        data.paymentMethod in ['usdt', 'bank'] &&
+        (!('usdtNetwork' in data) || data.usdtNetwork == null || data.usdtNetwork in ['TRC20', 'ERC20', 'BEP20']) &&
+        (data.proof == null || isValidProof(data.proof)) &&
+        (data.statusReason == null || (data.statusReason is string && data.statusReason.size() <= 500)) &&
+        data.serverUpdatedAt == request.time;
+    }
+
+    function isValidOrderStatusLookup(data) {
+      return data.keys().hasAll([
+          'orderId', 'orderNo', 'paymentReferenceCode', 'status',
+          'createdAt', 'updatedAt', 'holdExpiresAt', 'verifiedAt',
+          'items', 'subtotalUsd', 'shippingUsd', 'taxUsd', 'totalUsd',
+          'paymentMethod', 'proof', 'trackingNumber', 'statusReason',
+          'shippingCity', 'shippingState', 'shippingZip', 'shippingCountryCode',
+          'serverUpdatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'orderNo', 'paymentReferenceCode', 'status',
+          'createdAt', 'updatedAt', 'holdExpiresAt', 'verifiedAt',
+          'items', 'subtotalUsd', 'shippingUsd', 'taxUsd', 'totalUsd',
+          'paymentMethod', 'usdtNetwork', 'proof', 'trackingNumber', 'statusReason',
+          'shippingCity', 'shippingState', 'shippingZip', 'shippingCountryCode',
+          'serverUpdatedAt'
+        ]) &&
+        isValidId(data.orderId) &&
+        isValidOrderNo(data.orderNo) &&
+        data.paymentReferenceCode is string && data.paymentReferenceCode.size() >= 5 && data.paymentReferenceCode.size() <= 32 &&
+        isValidOrderStatus(data.status) &&
+        data.createdAt is string && data.createdAt.size() <= 40 &&
+        data.updatedAt is string && data.updatedAt.size() <= 40 &&
+        data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40 &&
+        (data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 40)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+        data.subtotalUsd is number && data.subtotalUsd > 0 && data.subtotalUsd <= 50000 &&
+        data.shippingUsd is number && data.shippingUsd >= 0 && data.shippingUsd <= 1000 &&
+        data.taxUsd is number && data.taxUsd >= 0 && data.taxUsd <= 10000 &&
+        data.totalUsd is number && data.totalUsd > 0 && data.totalUsd <= 60000 &&
+        data.paymentMethod in ['usdt', 'bank'] &&
+        (!('usdtNetwork' in data) || data.usdtNetwork == null || data.usdtNetwork in ['TRC20', 'ERC20', 'BEP20']) &&
+        (data.proof == null || isValidProof(data.proof)) &&
+        (data.trackingNumber == null || (data.trackingNumber is string && data.trackingNumber.size() <= 128)) &&
+        (data.statusReason == null || (data.statusReason is string && data.statusReason.size() <= 500)) &&
+        data.shippingCity is string && data.shippingCity.size() <= 120 &&
+        data.shippingState is string && data.shippingState.size() <= 16 &&
+        data.shippingZip is string && data.shippingZip.size() <= 20 &&
+        data.shippingCountryCode == 'US' &&
+        data.serverUpdatedAt == request.time;
+    }
+
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll(['id', 'authorName', 'rating', 'title', 'body', 'photoFileId', 'verifiedPurchase', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'authorName', 'rating', 'title', 'body', 'photoFileId', 'orderNo', 'verifiedPurchase', 'status', 'createdAt', 'serverUpdatedAt']) &&
+        data.id == reviewId &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+        (data.photoFileId == null || isValidId(data.photoFileId)) &&
+        (!('orderNo' in data) || data.orderNo == null || (data.orderNo is string && data.orderNo.size() <= 32)) &&
+        data.verifiedPurchase is bool &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidUgcSlot(data) {
+      return data.keys().hasAll(['slotIndex', 'creatorName', 'caption', 'videoUrl', 'posterUrl', 'permissionConfirmed', 'filled']) &&
+        data.keys().hasOnly(['slotIndex', 'creatorName', 'caption', 'videoUrl', 'posterUrl', 'permissionConfirmed', 'filled', 'serverUpdatedAt']) &&
+        data.slotIndex is int && data.slotIndex >= 0 && data.slotIndex <= 11 &&
+        data.creatorName is string && data.creatorName.size() <= 80 &&
+        data.caption is string && data.caption.size() <= 240 &&
+        data.videoUrl is string && data.videoUrl.size() <= 950000 &&
+        data.posterUrl is string && data.posterUrl.size() <= 950000 &&
+        data.permissionConfirmed is bool &&
+        data.filled is bool;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'entityType', 'entityId', 'action', 'actor', 'actorRole', 'timestamp', 'before', 'after', 'serverCreatedAt']) &&
+        data.keys().hasOnly(['id', 'entityType', 'entityId', 'action', 'actor', 'actorRole', 'timestamp', 'before', 'after', 'serverCreatedAt']) &&
+        data.id == logId &&
+        data.entityType in ['order', 'variant', 'settings', 'review', 'ugc'] &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 200 &&
+        data.actorRole in ['customer', 'admin', 'system'] &&
+        data.timestamp is string && data.timestamp.size() <= 40 &&
+        data.serverCreatedAt == request.time;
+    }
+
+    function isValidStoredFile(data, fileId) {
+      return data.keys().hasAll(['id', 'name', 'mimeType', 'sizeBytes', 'dataUrl', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'name', 'mimeType', 'sizeBytes', 'dataUrl', 'createdAt']) &&
+        data.id == fileId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        (data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] || (isAdmin() && data.mimeType in ['video/mp4', 'video/webm'])) &&
+        data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 10485760 &&
+        data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 950000 &&
+        data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidStockAlert(data, alertId) {
+      return data.keys().hasAll(['id', 'variantId', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'variantId', 'email', 'createdAt']) &&
+        data.id == alertId &&
+        isValidId(data.variantId) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(uid) &&
+        isValidAdmin(incoming(), uid) &&
+        request.auth.uid == uid &&
+        request.auth.token.email == 'hashimartxoutlet@gmail.com' &&
+        request.auth.token.email_verified == true;
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'store_settings';
+      allow list: if isAdmin();
+      allow create, update: if settingId == 'store_settings' && isValidSettings(incoming()) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /variants/{variantId} {
+      allow get: if isValidId(variantId);
+      allow list: if existing().id is string && existing().variantSku is string;
+      allow create, update: if isValidId(variantId) && isValidVariant(incoming(), variantId) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(orderId) && isValidOrderCreate(incoming(), orderId);
+      allow update: if isValidId(orderId) && isValidOrder(incoming(), orderId) && (
+        (
+          isAdmin() &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().orderNo == existing().orderNo &&
+          incoming().lookupHash == existing().lookupHash &&
+          (!isTerminalOrderStatus(existing().status) || incoming().status == existing().status)
+        ) ||
+        (
+          (existing().status == 'PENDING_PAYMENT_VERIFICATION' || existing().status == 'PAYMENT_NEEDS_INFO') &&
+          incoming().status == 'PENDING_PAYMENT_VERIFICATION' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'status', 'updatedAt', 'serverUpdatedAt']) &&
+          isValidProof(incoming().proof)
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /payment_sessions/{orderNo} {
+      allow get: if isValidOrderNo(orderNo);
+      allow list: if isAdmin();
+      allow create: if isValidOrderNo(orderNo) &&
+        isValidPaymentSession(incoming(), orderNo) &&
+        incoming().status == 'PENDING_PAYMENT_VERIFICATION' &&
+        incoming().proof == null &&
+        incoming().statusReason == null;
+      allow update: if isValidOrderNo(orderNo) && isValidPaymentSession(incoming(), orderNo) && (
+        (
+          isAdmin() &&
+          incoming().orderId == existing().orderId &&
+          incoming().orderNo == existing().orderNo &&
+          incoming().lookupHash == existing().lookupHash &&
+          (!isTerminalOrderStatus(existing().status) || incoming().status == existing().status)
+        ) ||
+        (
+          (existing().status == 'PENDING_PAYMENT_VERIFICATION' || existing().status == 'PAYMENT_NEEDS_INFO') &&
+          incoming().status == 'PENDING_PAYMENT_VERIFICATION' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'status', 'updatedAt', 'serverUpdatedAt']) &&
+          isValidProof(incoming().proof)
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /order_status_lookups/{lookupHash} {
+      allow get: if isValidSha256Id(lookupHash);
+      allow list: if isAdmin();
+      allow create: if isValidSha256Id(lookupHash) &&
+        isValidOrderStatusLookup(incoming()) &&
+        incoming().status == 'PENDING_PAYMENT_VERIFICATION' &&
+        incoming().proof == null &&
+        incoming().verifiedAt == null &&
+        incoming().trackingNumber == null &&
+        incoming().statusReason == null;
+      allow update: if isValidSha256Id(lookupHash) && isValidOrderStatusLookup(incoming()) && (
+        (
+          isAdmin() &&
+          incoming().orderId == existing().orderId &&
+          incoming().orderNo == existing().orderNo &&
+          (!isTerminalOrderStatus(existing().status) || incoming().status == existing().status)
+        ) ||
+        (
+          (existing().status == 'PENDING_PAYMENT_VERIFICATION' || existing().status == 'PAYMENT_NEEDS_INFO') &&
+          incoming().status == 'PENDING_PAYMENT_VERIFICATION' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['proof', 'status', 'updatedAt', 'serverUpdatedAt']) &&
+          isValidProof(incoming().proof)
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (isAdmin() || existing().status == 'approved');
+      allow list: if isAdmin() || existing().status == 'approved';
+      allow create: if isValidId(reviewId) &&
+        isValidReview(incoming(), reviewId) &&
+        incoming().status == 'pending';
+      allow update: if isValidId(reviewId) &&
+        isValidReview(incoming(), reviewId) &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /ugc/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if existing().slotIndex is int;
+      allow create, update: if isValidId(slotId) && isValidUgcSlot(incoming()) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isValidAuditLog(incoming(), logId) &&
+        (incoming().actorRole == 'customer' || isAdmin());
+      allow update, delete: if false;
+    }
+
+    match /files/{fileId} {
+      allow get: if isValidId(fileId);
+      allow list: if isAdmin();
+      allow create: if isValidId(fileId) && isValidStoredFile(incoming(), fileId);
+      allow update, delete: if isAdmin();
+    }
+
+    match /stock_alerts/{alertId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(alertId) && isValidStockAlert(incoming(), alertId);
+      allow update, delete: if isAdmin();
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+  }
+}

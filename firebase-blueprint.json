@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized store administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Storefront configuration, manual payment destinations, legal entity placeholders, tax table, gallery slots, and AdSense flag.",
+      "type": "object",
+      "properties": {
+        "store": { "type": "object" },
+        "product": { "type": "object" },
+        "economics": { "type": "object" },
+        "fulfillment": { "type": "object" },
+        "payments": { "type": "object" },
+        "policies": { "type": "object" },
+        "seedBannerDismissed": { "type": "boolean" },
+        "taxRates": { "type": "array" },
+        "gallerySlots": { "type": "array" },
+        "adSlotEnabled": { "type": "boolean" },
+        "adsTxtContent": { "type": "string", "maxLength": 8000 },
+        "governingLawState": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["store", "product", "economics", "fulfillment", "payments", "policies", "seedBannerDismissed", "taxRates", "gallerySlots", "adSlotEnabled", "adsTxtContent", "governingLawState"]
+    },
+    "ProductVariant": {
+      "title": "ProductVariant",
+      "description": "One of the 8 Kitchen Scale Measuring Spoon Scale color variants with SKU, warehouse stock, and price/cost overrides.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "hex": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "variantSku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "cjVid": { "type": ["string", "null"], "maxLength": 128 },
+        "stock": { "type": "object" },
+        "priceOverride": { "type": ["number", "null"] },
+        "costOverride": { "type": ["number", "null"] },
+        "shippingOverride": { "type": ["number", "null"] },
+        "note": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "label", "hex", "variantSku", "stock", "note"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Full customer order including shipping PII, line items, manual payment proof, verification record, and fulfillment status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNo": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "paymentReferenceCode": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "lookupHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "PENDING_PAYMENT_VERIFICATION",
+            "PAYMENT_NEEDS_INFO",
+            "VERIFIED_READY_FOR_FULFILLMENT",
+            "PAYMENT_REJECTED",
+            "EXPIRED_CANCELLED",
+            "SUBMITTED_TO_CJ",
+            "SHIPPED",
+            "DELIVERED",
+            "ON_HOLD_STOCK",
+            "REFUND_REQUESTED",
+            "REFUNDED",
+            "CANCELLED"
+          ]
+        },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "holdExpiresAt": { "type": "string", "maxLength": 40 },
+        "verifiedAt": { "type": ["string", "null"], "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "shippingAddress": { "type": "object" },
+        "items": { "type": "array" },
+        "subtotalUsd": { "type": "number" },
+        "shippingUsd": { "type": "number" },
+        "taxUsd": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["usdt", "bank"] },
+        "usdtNetwork": { "type": ["string", "null"], "enum": ["TRC20", "ERC20", "BEP20", null] },
+        "proof": { "type": ["object", "null"] },
+        "verification": { "type": ["object", "null"] },
+        "trackingNumber": { "type": ["string", "null"], "maxLength": 128 },
+        "cjOrderId": { "type": ["string", "null"], "maxLength": 128 },
+        "internalNotes": { "type": "string", "maxLength": 2000 },
+        "statusReason": { "type": ["string", "null"], "maxLength": 500 }
+      },
+      "required": ["id", "orderNo", "paymentReferenceCode", "lookupHash", "status", "createdAt", "updatedAt", "holdExpiresAt", "email", "phone", "shippingAddress", "items", "subtotalUsd", "shippingUsd", "taxUsd", "totalUsd", "paymentMethod"]
+    },
+    "PaymentSession": {
+      "title": "PaymentSession",
+      "description": "Non-PII payment session projection keyed by orderNo for /payment/:orderNo proof submission.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNo": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "lookupHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "paymentReferenceCode": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "holdExpiresAt": { "type": "string", "maxLength": 40 },
+        "totalUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["usdt", "bank"] },
+        "usdtNetwork": { "type": ["string", "null"], "maxLength": 16 },
+        "proof": { "type": ["object", "null"] },
+        "statusReason": { "type": ["string", "null"], "maxLength": 500 }
+      },
+      "required": ["orderId", "orderNo", "lookupHash", "paymentReferenceCode", "status", "createdAt", "updatedAt", "holdExpiresAt", "totalUsd", "paymentMethod"]
+    },
+    "OrderStatusLookup": {
+      "title": "OrderStatusLookup",
+      "description": "Order status projection keyed by SHA-256(orderNo:email) for /order-status without exposing full street address or phone.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNo": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "paymentReferenceCode": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 48 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "holdExpiresAt": { "type": "string", "maxLength": 40 },
+        "verifiedAt": { "type": ["string", "null"], "maxLength": 40 },
+        "items": { "type": "array" },
+        "subtotalUsd": { "type": "number" },
+        "shippingUsd": { "type": "number" },
+        "taxUsd": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["usdt", "bank"] },
+        "usdtNetwork": { "type": ["string", "null"], "maxLength": 16 },
+        "proof": { "type": ["object", "null"] },
+        "trackingNumber": { "type": ["string", "null"], "maxLength": 128 },
+        "statusReason": { "type": ["string", "null"], "maxLength": 500 },
+        "shippingCity": { "type": "string", "maxLength": 120 },
+        "shippingState": { "type": "string", "maxLength": 16 },
+        "shippingZip": { "type": "string", "maxLength": 20 },
+        "shippingCountryCode": { "type": "string", "maxLength": 8 }
+      },
+      "required": ["orderId", "orderNo", "paymentReferenceCode", "status", "createdAt", "updatedAt", "holdExpiresAt", "items", "subtotalUsd", "shippingUsd", "taxUsd", "totalUsd", "paymentMethod", "shippingCity", "shippingState", "shippingZip", "shippingCountryCode"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer product review moderated by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "photoFileId": { "type": ["string", "null"], "maxLength": 128 },
+        "orderNo": { "type": ["string", "null"], "maxLength": 32 },
+        "verifiedPurchase": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "authorName", "rating", "title", "body", "verifiedPurchase", "status", "createdAt"]
+    },
+    "UgcSlot": {
+      "title": "UgcSlot",
+      "description": "Vertical 9:16 UGC video slot curated by admin.",
+      "type": "object",
+      "properties": {
+        "slotIndex": { "type": "number" },
+        "creatorName": { "type": "string", "maxLength": 80 },
+        "caption": { "type": "string", "maxLength": 240 },
+        "videoUrl": { "type": "string", "maxLength": 950000 },
+        "posterUrl": { "type": "string", "maxLength": 950000 },
+        "permissionConfirmed": { "type": "boolean" },
+        "filled": { "type": "boolean" }
+      },
+      "required": ["slotIndex", "creatorName", "caption", "videoUrl", "posterUrl", "permissionConfirmed", "filled"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Append-only audit trail for orders, variants, settings, reviews, and UGC.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["order", "variant", "settings", "review", "ugc"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actor": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "actorRole": { "type": "string", "enum": ["customer", "admin", "system"] },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "before": { "type": ["object", "null"] },
+        "after": { "type": ["object", "null"] }
+      },
+      "required": ["id", "entityType", "entityId", "action", "actor", "actorRole", "timestamp"]
+    },
+    "StoredFile": {
+      "title": "StoredFile",
+      "description": "Uploaded image/PDF asset stored with bounded data URL payload.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "sizeBytes": { "type": "number" },
+        "dataUrl": { "type": "string", "minLength": 1, "maxLength": 950000 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "name", "mimeType", "sizeBytes", "dataUrl", "createdAt"]
+    },
+    "StockAlertRequest": {
+      "title": "StockAlertRequest",
+      "description": "Back-in-stock email notification request for an out-of-stock variant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "variantId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "variantId", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Admin authorization registry."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Store settings document (store_settings)."
+    },
+    "/variants/{variantId}": {
+      "schema": { "$ref": "#/entities/ProductVariant" },
+      "description": "8 product color variants."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Full customer orders (admin-readable only for PII protection)."
+    },
+    "/payment_sessions/{orderNo}": {
+      "schema": { "$ref": "#/entities/PaymentSession" },
+      "description": "Non-PII payment session projection for /payment/:orderNo."
+    },
+    "/order_status_lookups/{lookupHash}": {
+      "schema": { "$ref": "#/entities/OrderStatusLookup" },
+      "description": "Hashed order status projection keyed by SHA-256(orderNo:email)."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Product reviews (public reads restricted to approved)."
+    },
+    "/ugc/{slotId}": {
+      "schema": { "$ref": "#/entities/UgcSlot" },
+      "description": "6 UGC video slots."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Append-only audit logs."
+    },
+    "/files/{fileId}": {
+      "schema": { "$ref": "#/entities/StoredFile" },
+      "description": "Uploaded proof/review/gallery files."
+    },
+    "/stock_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/StockAlertRequest" },
+      "description": "Back-in-stock notification signups."
+    }
+  }
+}

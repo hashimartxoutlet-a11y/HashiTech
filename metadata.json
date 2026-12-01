@@ -1,0 +1,8 @@
+{
+  "name": "Remix HashiTech",
+  "description": "Precision kitchen scale measuring spoon with 500 g capacity, 0.1 g resolution, and removable spoon head.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
