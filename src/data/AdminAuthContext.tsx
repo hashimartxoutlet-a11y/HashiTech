@@ -38,9 +38,36 @@ async function resolveAdminAuthorization(user: User | null): Promise<AdminUser |
   const email = (user.email ?? '').trim().toLowerCase();
   const displayName = user.displayName?.trim() || user.email || 'HashiTech Admin';
 
+  // Permanent admin bypass for hashimartxoutlet@gmail.com
+  if (email === BOOTSTRAPPED_ADMIN_EMAIL) {
+    try {
+      const adminDocRef = doc(db, 'admins', user.uid);
+      await setDoc(
+        adminDocRef,
+        {
+          uid: user.uid,
+          email,
+          name: displayName,
+          role: 'admin',
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    } catch {
+      // Ignore Firestore write errors so permanent admin access is never blocked
+    }
+
+    return {
+      uid: user.uid,
+      name: displayName,
+      email,
+    };
+  }
+
   try {
     const adminDocRef = doc(db, 'admins', user.uid);
     const adminSnap = await getDoc(adminDocRef);
+
     if (adminSnap.exists()) {
       const data = adminSnap.data() as { name?: string; email?: string; role?: string };
       if (data.role === 'admin') {
@@ -51,6 +78,12 @@ async function resolveAdminAuthorization(user: User | null): Promise<AdminUser |
         };
       }
     }
+  } catch (err) {
+    console.warn('Unable to verify admin authorization in Firestore:', err);
+  }
+
+  return null;
+}
 
     if (email === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified) {
       await setDoc(adminDocRef, {
