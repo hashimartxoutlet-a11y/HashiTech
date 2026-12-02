@@ -85,16 +85,6 @@ async function resolveAdminAuthorization(user: User | null): Promise<AdminUser |
   return null;
 }
 
-    if (email === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified) {
-      await setDoc(adminDocRef, {
-        uid: user.uid,
-        email,
-        name: displayName,
-        role: 'admin',
-        createdAt: new Date().toISOString(),
-      });
-      
-
 export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
@@ -107,6 +97,7 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setAuthLoading(false);
       return;
     }
+
     const authorized = await resolveAdminAuthorization(user);
     setAdminUser(authorized);
     setAuthLoading(false);
