@@ -93,18 +93,7 @@ async function resolveAdminAuthorization(user: User | null): Promise<AdminUser |
         role: 'admin',
         createdAt: new Date().toISOString(),
       });
-      return {
-        uid: user.uid,
-        name: displayName,
-        email,
-      };
-    }
-  } catch (err) {
-    console.warn('Unable to verify admin authorization in Firestore:', err);
-  }
-
-  return null;
-}
+      
 
 export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
