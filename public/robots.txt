@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hashitech-cnl.pages.dev/sitemap.xml
